@@ -8,7 +8,37 @@ console.log('app.js підключено');
 const API_URL = 'https://openlibrary.org/search.json?q=harrypotter';
 
 /* ==========================================
-   РОБОТА З LOCALSTORAGE (Кроки 2-3)
+   КЛІЄНТСЬКА МАРШРУТИЗАЦІЯ (Пр. 13, Варіант 9)
+   ========================================== */
+function getHashPath() {
+    const raw = window.location.hash ? window.location.hash.slice(1) : '/';
+    return raw.startsWith('/') ? raw : '/' + raw;
+}
+
+function navigateTo(path) {
+    const normalized = path.startsWith('/') ? path : '/' + path;
+    window.location.hash = '#' + normalized;
+}
+
+// Перехоплення кліків по внутрішніх посиланнях із атрибутом data-link (Крок 6)
+document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-link]');
+    if (!link) return;
+
+    const href = link.getAttribute('href');
+    if (!href || !href.startsWith('#')) return;
+
+    event.preventDefault();
+    const targetPath = href.slice(1) || '/';
+    if (getHashPath() === targetPath) {
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+    } else {
+        navigateTo(targetPath);
+    }
+});
+
+/* ==========================================
+   РОБОТА З LOCALSTORAGE
    ========================================== */
 function saveToLocalStorage(items) {
     try {
@@ -29,13 +59,12 @@ function loadFromLocalStorage() {
 }
 
 /* ==========================================
-   РОБОТА З INDEXEDDB (Кроки 5, 6, 7, 8, 11)
+   РОБОТА З INDEXEDDB
    ========================================== */
 const DB_NAME = 'BooksDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'books';
 
-// Відкриття бази даних з обробником onupgradeneeded та обгорткою в Promise
 function openDB() {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -52,7 +81,6 @@ function openDB() {
     });
 }
 
-// CRUD - Отримати всі записи (readonly)
 async function getAllItems() {
     try {
         const db = await openDB();
@@ -68,7 +96,6 @@ async function getAllItems() {
     }
 }
 
-// CRUD - Додати або оновити запис через put (readwrite)
 async function addItem(item) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -79,7 +106,6 @@ async function addItem(item) {
     });
 }
 
-// CRUD - Видалити запис за id (readwrite)
 async function deleteItem(id) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -90,7 +116,6 @@ async function deleteItem(id) {
     });
 }
 
-// Допоміжна функція нормалізації прогресу (гарантує коректні currentPage та pages)
 function normalizeBookProgress(book) {
     const totalPages = Math.max(1, Number(book.pages) || 1);
     let current = Number(book.currentPage);
@@ -115,8 +140,7 @@ function normalizeBookProgress(book) {
 
 /* 
   Дочірній компонент BookRow (Пр. 12, Варіант 9).
-  Відображає анімований CSS-прогрес-бар читання «сторінка X із Y» на основі реальних даних книги
-  та дозволяє оновлювати поточну сторінку з плавною анімацією через transition.
+  Відображає анімований CSS-прогрес-бар читання «сторінка X із Y» та посилання на деталі книги.
 */
 const BookRow = {
     props: ['book'],
@@ -158,10 +182,14 @@ const BookRow = {
     template: `
         <article class="card" :data-pages="book.pages" :class="{ unread: !book.finished }">
             <div class="cover-placeholder">Обкладинка</div>
-            <h3>{{ book.title }}</h3>
+            <h3>
+                <a :href="'#/books/' + book.id" data-link class="book-title-link">
+                    {{ book.title }}
+                </a>
+            </h3>
             <p class="author">{{ book.author }}</p>
 
-            <!-- Пр. 12 (Варіант 9): Прогрес-бар читання «сторінка X із Y» з CSS transition -->
+            <!-- Прогрес-бар читання «сторінка X із Y» з CSS transition -->
             <div class="reading-progress" :aria-label="'Прогрес читання: сторінка ' + currentPageSafe + ' із ' + totalPages">
                 <div class="reading-progress__header">
                     <span>стор. {{ currentPageSafe }} із {{ totalPages }}</span>
@@ -210,6 +238,7 @@ const BookRow = {
                     <option value="planned">В планах</option>
                     <option value="gaveup">Закинуто</option>
                 </select>
+                <a :href="'#/books/' + book.id" data-link class="details-link-btn">Деталі</a>
                 <button 
                     type="button" 
                     class="delete-book-btn" 
@@ -222,11 +251,77 @@ const BookRow = {
     `
 };
 
+/* View-функції маршрутів (Крок 5) */
+function viewHome(vm) {
+    vm.currentRoute = 'home';
+    vm.routeParams = {};
+}
+
+function viewBookDetail(vm, params) {
+    vm.currentRoute = 'detail';
+    vm.routeParams = params;
+}
+
+function viewStatusFilter(vm, params) {
+    vm.currentRoute = 'status';
+    vm.routeParams = params;
+}
+
+function viewNotFound(vm) {
+    vm.currentRoute = '404';
+    vm.routeParams = {};
+}
+
+/* Таблиця маршрутів для домену «Трекер прочитаних книг» (Варіант 9):
+   - '/' — повний список книг;
+   - '/books/:id' — картка деталей однієї книги за ідентифікатором;
+   - '/status/:status' — фільтр книг за статусом читання. */
+const routes = [
+    { path: '/', view: viewHome },
+    { path: '/books/:id', view: viewBookDetail },
+    { path: '/status/:status', view: viewStatusFilter }
+];
+
+// Зіставлення шляху з патерном маршруту та вилучення параметрів (Крок 4)
+function matchRoute(path) {
+    const cleanPath = (path || '/').split('?')[0];
+    const pathParts = cleanPath.split('/').filter(Boolean);
+
+    if (pathParts.length === 0) {
+        const rootRoute = routes.find(r => r.path === '/');
+        return rootRoute ? { view: rootRoute.view, params: {} } : null;
+    }
+
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = decodeURIComponent(pathParts[i]);
+                return true;
+            }
+            return part === pathParts[i];
+        });
+
+        if (isMatch) {
+            return { view: route.view, params };
+        }
+    }
+
+    return null;
+}
+
 /* Головний застосунок Vue */
 const App = {
     data() {
         return {
             books: [],
+            // Стан клієнтського роутера
+            currentPath: getHashPath(),
+            currentRoute: 'home',
+            routeParams: {},
             // Поля форми додавання книги
             formTitle: '',
             formAuthor: '',
@@ -248,10 +343,20 @@ const App = {
         },
         gaveupCount() {
             return this.books.filter(b => b.status === 'gaveup').length;
+        },
+        selectedBook() {
+            const targetId = Number(this.routeParams.id);
+            return this.books.find(b => Number(b.id) === targetId || String(b.id) === String(this.routeParams.id)) || null;
+        },
+        filteredBooks() {
+            const targetStatus = this.routeParams.status;
+            return this.books.filter(b => b.status === targetStatus);
         }
     },
     async mounted() {
-        // Початкові дефолтні дані з урахуванням поточного прогресу (сторінка X із Y)
+        this.handleHashChange();
+        window.addEventListener('hashchange', this.handleHashChange);
+
         const defaultBooks = [
             { id: 1, title: 'Елегантний всесвіт', author: 'Браян Грін', pages: 400, currentPage: 140, finished: false, status: 'reading' },
             { id: 2, title: 'Таємна історія', author: 'Донна Тарт', pages: 560, currentPage: 560, finished: true, status: 'completed' },
@@ -263,7 +368,6 @@ const App = {
         try {
             let dbBooks = await getAllItems();
 
-            // Одноразова міграція з localStorage в IndexedDB, якщо база порожня
             if (dbBooks.length === 0) {
                 const isMigrated = localStorage.getItem('migrated');
                 if (!isMigrated) {
@@ -291,8 +395,31 @@ const App = {
             this.books = fallback.map(normalizeBookProgress);
         }
     },
+    beforeUnmount() {
+        window.removeEventListener('hashchange', this.handleHashChange);
+    },
     methods: {
-        // Оновлення статусу книги та синхронізація прогресу (якщо статус "Прочитано")
+        handleHashChange() {
+            const path = getHashPath();
+            this.currentPath = path;
+            const matched = matchRoute(path);
+            if (!matched) {
+                viewNotFound(this);
+                return;
+            }
+            matched.view(this, matched.params);
+        },
+
+        statusLabel(status) {
+            const labels = {
+                reading: 'Читаю',
+                completed: 'Прочитано',
+                planned: 'В планах',
+                gaveup: 'Закинуто'
+            };
+            return labels[status] || status;
+        },
+
         async toggleBookStatus(id, newStatus) {
             const book = this.books.find(b => b.id === id);
             if (book) {
@@ -306,14 +433,12 @@ const App = {
                     const plainBook = JSON.parse(JSON.stringify(book));
                     await addItem(plainBook);
                     saveToLocalStorage(this.books);
-                    console.log('Статус успішно оновлено!');
                 } catch (e) {
                     console.error('Помилка оновлення в БД:', e);
                 }
             }
         },
 
-        // Пр. 12 (Крок 6): Оновлення прочитаної сторінки X із Y та збереження в БД
         async updateBookProgress(id, newPage) {
             const book = this.books.find(b => b.id === id);
             if (!book) return;
@@ -339,7 +464,6 @@ const App = {
             }
         },
 
-        // Обробка форми додавання нової книги
         async addNewBook() {
             if (!this.formTitle || !this.formAuthor || !this.formPages) return;
 
@@ -368,7 +492,6 @@ const App = {
                 console.error('Помилка додавання до БД:', e);
             }
 
-            // Очищення полів форми
             this.formTitle = '';
             this.formAuthor = '';
             this.formPages = '';
@@ -376,7 +499,6 @@ const App = {
             this.formStatus = 'reading';
         },
 
-        // Видалення книги з IndexedDB, реактивного стану та localStorage
         async removeBook(id) {
             try {
                 await deleteItem(id);
@@ -387,7 +509,11 @@ const App = {
             }
         },
 
-        // Асинхронне завантаження даних із Open Library API 
+        async handleDeleteAndReturn(id) {
+            await this.removeBook(id);
+            navigateTo('/');
+        },
+
         async loadBooksData() {
             this.apiMessage = 'Завантаження даних із сервера...';
             this.isApiError = false;
@@ -438,7 +564,6 @@ const App = {
     }
 };
 
-// Створення та монтування Vue-застосунку в елемент #app
 const app = Vue.createApp(App);
 app.component('book-row', BookRow);
 app.mount('#app');

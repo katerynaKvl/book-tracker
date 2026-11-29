@@ -428,3 +428,98 @@ footer{
     white-space: nowrap;
     border: 0;
 }
+
+/* ==========================================
+   SPA-навігація, деталі книги та 404 (Пр. 13)
+   ========================================== */
+.brand-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.book-title-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.book-title-link:hover {
+    text-decoration: underline;
+}
+
+.details-link-btn,
+.back-link {
+    display: inline-block;
+    text-align: center;
+    text-decoration: none;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 6px 12px;
+    border: 1px solid #260808;
+    border-radius: 4px;
+    background-color: #efe4d7;
+    color: #593c33;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.details-link-btn:hover,
+.back-link:hover {
+    background-color: #593c33;
+    color: #efe4d7;
+}
+
+.route-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 2px solid #260808;
+    padding-bottom: 8px;
+    margin-bottom: 20px;
+}
+
+.route-header h2 {
+    margin: 0;
+    border: none;
+    padding: 0;
+}
+
+.detail-card {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+    background-color: #efe4d7;
+    border: 1px solid #260808;
+    border-radius: 8px;
+    padding: 20px;
+}
+
+@media (min-width: 600px) {
+    .detail-card {
+        grid-template-columns: 180px 1fr;
+        align-items: start;
+    }
+}
+
+.detail-cover {
+    margin: 0;
+}
+
+.detail-info p {
+    margin: 8px 0;
+    color: #260808;
+}
+
+.detail-actions {
+    margin-top: 16px;
+    max-width: 220px;
+}
+
+.empty-state {
+    background-color: #efe4d7;
+    border: 1px solid #260808;
+    border-radius: 8px;
+    padding: 24px;
+    text-align: center;
+}

@@ -16,120 +16,203 @@
     <script src="js/app.js" defer></script>
   </head>
   <body>
-    <!-- Головний контейнер Vue-застосунку -->
+    <!-- Головний контейнер SPA-застосунку -->
     <div id="app">
-      <!-- Шапка з назвою застосунку -->
+      <!-- Шапка з назвою застосунку та SPA-навігацією -->
       <header>
-        <h1>Трекер прочитаних книг</h1>
-        <nav>
+        <h1><a href="#/" data-link class="brand-link">Трекер прочитаних книг</a></h1>
+        <nav aria-label="Навігація по сторінках">
           <ul>
-            <li><a href="#add-book">Додати книгу</a></li>
-            <li><a href="#my-books">Мої книги</a></li>
-            <li><a href="#statistics">Статистика</a></li>
+            <li><a href="#/" data-link>Усі книги</a></li>
+            <li><a href="#status/reading" data-link>Читаю</a></li>
+            <li><a href="#status/completed" data-link>Прочитано</a></li>
+            <li><a href="#status/planned" data-link>В планах</a></li>
+            <li><a href="#status/gaveup" data-link>Закинуто</a></li>
           </ul>
         </nav>
       </header>
-      
-      <div class="page-layout">
-        <main>
-          <!-- Форма додавання книги -->
-          <section id="add-book">
-            <h2>Додати книгу</h2>
-            <form @submit.prevent="addNewBook">
-              <div>
-                <label for="book-title">Назва книги:</label>
-                <input
-                  type="text"
-                  id="book-title"
-                  v-model.trim="formTitle"
-                  placeholder="Введіть назву книги..."
-                  required
-                />
+
+      <!-- Спільний контейнер рендеру маршрутів (Крок 2 та Крок 5) -->
+      <div id="route-view" class="page-layout">
+        <!-- Маршрут '/' — головна сторінка з формою, списком книг та статистикою -->
+        <template v-if="currentRoute === 'home'">
+          <main>
+            <!-- Форма додавання книги -->
+            <section id="add-book">
+              <h2>Додати книгу</h2>
+              <form @submit.prevent="addNewBook">
+                <div>
+                  <label for="book-title">Назва книги:</label>
+                  <input
+                    type="text"
+                    id="book-title"
+                    v-model.trim="formTitle"
+                    placeholder="Введіть назву книги..."
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label for="book-author">Автор:</label>
+                  <input
+                    type="text"
+                    id="book-author"
+                    v-model.trim="formAuthor"
+                    placeholder="Введіть автора..."
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label for="book-pages">Кількість сторінок:</label>
+                  <input
+                    type="number"
+                    id="book-pages"
+                    v-model.number="formPages"
+                    min="1"
+                    placeholder="Введіть кількість сторінок..."
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label for="book-current-page">Прочитано сторінок (опціонально):</label>
+                  <input
+                    type="number"
+                    id="book-current-page"
+                    v-model.number="formCurrentPage"
+                    min="0"
+                    placeholder="0"
+                  />
+                </div>
+
+                <div>
+                  <label for="book-status">Статус читання:</label>
+                  <select id="book-status" v-model="formStatus">
+                    <option value="reading">Читаю</option>
+                    <option value="completed">Прочитано</option>
+                    <option value="planned">В планах</option>
+                    <option value="gaveup">Закинуто</option>
+                  </select>
+                </div>
+                <button type="submit">Зберегти книгу</button>
+              </form>
+            </section>
+
+            <!-- Список книг: динамічний рендер через компонент BookRow -->
+            <section id="my-books">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 2px solid #260808; padding-bottom: 6px; gap: 12px; flex-wrap: wrap;">
+                <h2 style="margin: 0; border: none; padding: 0;">Мої книги</h2>
+                <button type="button" class="refresh-btn" @click="loadBooksData" :disabled="isLoading">
+                  Оновити список із сервера
+                </button>
+              </div>
+              
+              <!-- Контейнер повідомлень для API -->
+              <div id="api-message-container" v-if="apiMessage" :style="{ color: isApiError ? 'red' : 'green', marginBottom: '10px' }">
+                {{ apiMessage }}
               </div>
 
-              <div>
-                <label for="book-author">Автор:</label>
-                <input
-                  type="text"
-                  id="book-author"
-                  v-model.trim="formAuthor"
-                  placeholder="Введіть автора..."
-                  required
-                />
+              <!-- Компонент списку книг з використанням v-for та :key -->
+              <div id="books-list" class="cards">
+                <book-row 
+                  v-for="book in books" 
+                  :key="book.id" 
+                  :book="book"
+                  @toggle-status="toggleBookStatus"
+                  @delete-book="removeBook"
+                  @update-progress="updateBookProgress"
+                ></book-row>
+              </div>
+            </section>
+          </main>
+
+          <!-- Блок статистики читання -->
+          <aside id="statistics">
+            <h2>Статистика читання</h2>
+            <p id="books-count">Всього доданих книг: {{ books.length }}</p>
+            <p>Прочитані: {{ completedCount }}</p>
+            <p>В процесі читання: {{ readingCount }}</p>
+            <p>Закинуті: {{ gaveupCount }}</p>
+          </aside>
+        </template>
+
+        <!-- Маршрут '/status/:status' — фільтр книг за статусом -->
+        <template v-else-if="currentRoute === 'status'">
+          <main style="grid-column: 1 / -1;">
+            <section id="filtered-books">
+              <div class="route-header">
+                <h2>Книги зі статусом: {{ statusLabel(routeParams.status) }}</h2>
+                <a href="#/" data-link class="back-link">← Усі книги</a>
               </div>
 
-              <div>
-                <label for="book-pages">Кількість сторінок:</label>
-                <input
-                  type="number"
-                  id="book-pages"
-                  v-model.number="formPages"
-                  min="1"
-                  placeholder="Введіть кількість сторінок..."
-                  required
-                />
+              <div v-if="filteredBooks.length === 0" class="empty-state">
+                <p>Книг із таким статусом поки немає.</p>
+                <a href="#/" data-link class="back-link">Повернутися на головну</a>
               </div>
 
-              <div>
-                <label for="book-current-page">Прочитано сторінок (опціонально):</label>
-                <input
-                  type="number"
-                  id="book-current-page"
-                  v-model.number="formCurrentPage"
-                  min="0"
-                  placeholder="0"
-                />
+              <div v-else class="cards">
+                <book-row
+                  v-for="book in filteredBooks"
+                  :key="book.id"
+                  :book="book"
+                  @toggle-status="toggleBookStatus"
+                  @delete-book="removeBook"
+                  @update-progress="updateBookProgress"
+                ></book-row>
+              </div>
+            </section>
+          </main>
+        </template>
+
+        <!-- Маршрут '/books/:id' — сторінка деталей однієї книги -->
+        <template v-else-if="currentRoute === 'detail'">
+          <main style="grid-column: 1 / -1;">
+            <section id="book-detail">
+              <div class="route-header">
+                <h2>Деталі книги</h2>
+                <a href="#/" data-link class="back-link">← Назад до списку</a>
               </div>
 
-              <div>
-                <label for="book-status">Статус читання:</label>
-                <select id="book-status" v-model="formStatus">
-                  <option value="reading">Читаю</option>
-                  <option value="completed">Прочитано</option>
-                  <option value="planned">В планах</option>
-                  <option value="gaveup">Закинуто</option>
-                </select>
+              <div v-if="selectedBook" class="detail-card">
+                <div class="cover-placeholder detail-cover">Обкладинка</div>
+                <div class="detail-info">
+                  <h3>{{ selectedBook.title }}</h3>
+                  <p><strong>Автор:</strong> {{ selectedBook.author }}</p>
+                  <p><strong>Статус:</strong> {{ statusLabel(selectedBook.status) }}</p>
+                  <p><strong>Прогрес:</strong> {{ selectedBook.currentPage }} із {{ selectedBook.pages }} стор.</p>
+                  <p><strong>ID запису:</strong> {{ selectedBook.id }}</p>
+
+                  <div class="detail-actions">
+                    <button
+                      type="button"
+                      class="delete-book-btn"
+                      @click="handleDeleteAndReturn(selectedBook.id)"
+                    >
+                      Видалити книгу
+                    </button>
+                  </div>
+                </div>
               </div>
-              <button type="submit">Зберегти книгу</button>
-            </form>
-          </section>
 
-          <!-- Список книг: динамічний рендер через компонент BookRow -->
-          <section id="my-books">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 2px solid #260808; padding-bottom: 6px;">
-              <h2 style="margin: 0; border: none; padding: 0;">Мої книги</h2>
-              <button type="button" class="refresh-btn" @click="loadBooksData" :disabled="isLoading">
-                Оновити список із сервера
-              </button>
-            </div>
-            
-            <!-- Контейнер повідомлень для API -->
-            <div id="api-message-container" v-if="apiMessage" :style="{ color: isApiError ? 'red' : 'green', marginBottom: '10px' }">
-              {{ apiMessage }}
-            </div>
+              <div v-else class="empty-state">
+                <p>Книгу з ідентифікатором «{{ routeParams.id }}» не знайдено.</p>
+                <a href="#/" data-link class="back-link">Повернутися на головну</a>
+              </div>
+            </section>
+          </main>
+        </template>
 
-            <!-- Компонент списку книг з використанням v-for та :key -->
-            <div id="books-list" class="cards">
-              <book-row 
-                v-for="book in books" 
-                :key="book.id" 
-                :book="book"
-                @toggle-status="toggleBookStatus"
-                @delete-book="removeBook"
-                @update-progress="updateBookProgress"
-              ></book-row>
-            </div>
-          </section>
-        </main>
-
-        <!-- Блок статистики читання (обчислювані властивості / computed) -->
-        <aside id="statistics">
-          <h2>Статистика читання</h2>
-          <p id="books-count">Всього доданих книг: {{ books.length }}</p>
-          <p>Прочитані: {{ completedCount }}</p>
-          <p>В процесі читання: {{ readingCount }}</p>
-          <p>Закинуті: {{ gaveupCount }}</p>
-        </aside>
+        <!-- Маршрут 404 — неіснуючий шлях -->
+        <template v-else>
+          <main style="grid-column: 1 / -1;">
+            <section id="not-found" class="empty-state">
+              <h2>404 — Сторінку не знайдено</h2>
+              <p>Запитаний маршрут <code>#{{ currentPath }}</code> не існує.</p>
+              <a href="#/" data-link class="back-link">Повернутися на головну</a>
+            </section>
+          </main>
+        </template>
       </div>
 
       <!-- Підвал -->
