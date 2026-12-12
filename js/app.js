@@ -572,3 +572,14 @@ const App = {
 const app = Vue.createApp(App);
 app.component('book-row', BookRow);
 app.mount('#app');
+
+function escapeHtml(str) {
+  const map = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+  return String(str ?? '').replace(/[&<>"']/g, (ch) => map[ch]);
+}
