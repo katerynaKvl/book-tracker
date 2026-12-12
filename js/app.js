@@ -5,7 +5,7 @@
 
 console.log('app.js підключено');
 
-const API_URL = 'https://openlibrary.org/search.json?q=harrypotter';
+const API_URL = '/api/books';
 
 /* ==========================================
    КЛІЄНТСЬКА МАРШРУТИЗАЦІЯ (Пр. 13, Варіант 9)
@@ -273,9 +273,9 @@ function viewNotFound(vm) {
 }
 
 /* Таблиця маршрутів для домену «Трекер прочитаних книг» (Варіант 9):
-   - '/' — повний список книг;
-   - '/books/:id' — картка деталей однієї книги за ідентифікатором;
-   - '/status/:status' — фільтр книг за статусом читання. */
+- '/' — повний список книг;
+- '/books/:id' — картка деталей однієї книги за ідентифікатором;
+- '/status/:status' — фільтр книг за статусом читання. */
 const routes = [
     { path: '/', view: viewHome },
     { path: '/books/:id', view: viewBookDetail },
@@ -526,27 +526,32 @@ const App = {
                 }
 
                 const data = await response.json();
-                if (!data.docs || data.docs.length === 0) {
+                if (!Array.isArray(data) || data.length === 0) {
                     throw new Error('За запитом нічого не знайдено.');
                 }
 
-                const fetchedBooks = data.docs.slice(0, 5).map((item, index) => ({
-                    id: Date.now() + index,
-                    title: item.title,
-                    author: item.author_name ? item.author_name.join(', ') : 'Невідомий автор',
-                    pages: item.number_of_pages_median || 300,
-                    currentPage: 0,
-                    finished: false,
-                    status: 'planned'
-                }));
+                const existingIds = new Set(this.books.map((b) => Number(b.id)));
+                const fetchedBooks = data
+                    .map((item, index) => normalizeBookProgress({
+                        id: item.id ?? (Date.now() + index),
+                        title: item.title || 'Без назви',
+                        author: item.author || 'Невідомий автор',
+                        pages: item.pages || 300,
+                        currentPage: item.currentPage ?? 0,
+                        finished: Boolean(item.finished ?? (item.status === 'completed')),
+                        status: item.status || 'planned'
+                    }))
+                    .filter((b) => !existingIds.has(Number(b.id)));
 
                 for (const b of fetchedBooks) {
                     this.books.push(b);
-                    await addItem(b);
+                    await addItem(JSON.parse(JSON.stringify(b)));
                 }
                 saveToLocalStorage(this.books);
 
-                this.apiMessage = 'Дані успішно завантажено та збережено.';
+                this.apiMessage = fetchedBooks.length > 0
+                    ? `Завантажено та збережено нових книг: ${fetchedBooks.length}.`
+                    : 'Усі книги з локального сервера вже додано.';
             } catch (error) {
                 console.error('Деталі помилки запиту:', error);
                 if (error.message === 'За запитом нічого не знайдено.') {
